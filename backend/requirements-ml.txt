@@ -1,0 +1,6 @@
+# Neural embeddings (EMBEDDING_BACKEND=sentence-transformers, the default). Large download (PyTorch).
+# On Windows pip installs the CPU build of torch by default.
+-r requirements.txt
+torch>=2.3
+sentence-transformers>=3.0
+transformers>=4.44

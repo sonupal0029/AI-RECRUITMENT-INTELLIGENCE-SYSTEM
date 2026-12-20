@@ -1,0 +1,41 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+markers = [
+    "integration: needs real Postgres/MongoDB/Qdrant (docker compose up -d)",
+    "slow: loads ML models or Spark",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["app/legacy", "alembic"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106", "S603", "E501"]
+"app/nlp/education.py" = ["E501"]  # long regex alternations
+"app/nlp/entities.py" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+exclude = ["app/legacy", "alembic"]
+plugins = ["pydantic.mypy"]
+
+# Third-party libraries without type information
+[[tool.mypy.overrides]]
+module = ["pytesseract.*", "pymupdf.*", "fitz.*", "docx.*", "pdfplumber.*", "reportlab.*", "sentence_transformers.*"]
+ignore_missing_imports = true
+disallow_untyped_calls = false
+
+[[tool.mypy.overrides]]
+module = ["app.resume.extractors"]
+disallow_untyped_calls = false
+
+[tool.coverage.run]
+omit = ["app/legacy/*"]
