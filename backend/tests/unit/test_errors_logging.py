@@ -59,6 +59,6 @@ def test_validation_error_envelope() -> None:
 
 def test_json_formatter_includes_extras() -> None:
     rec = logging.LogRecord("t", logging.INFO, __file__, 1, "hello %s", ("x",), None)
-    setattr(rec, "job_id", 5)
+    rec.job_id = 5
     out = json.loads(JsonFormatter().format(rec))
     assert out["msg"] == "hello x" and out["job_id"] == 5 and out["level"] == "INFO"

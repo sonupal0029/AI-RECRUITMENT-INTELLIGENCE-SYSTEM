@@ -14,18 +14,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.db.models import Base
-from app.db.auth_models import (
-    AuthAuditRecord,
-    RefreshTokenRecord,
-    RoleRecord,
-    UserRecord as UserTable,
-)
-from app.main import create_app
-from app.repositories.sql_users import SqlUserRepository
-from app.repositories.sql_audit import SqlAuditRepository
-from app.services.auth_service import AuthService
 from app.db.session import session_scope
-
+from app.main import create_app
+from app.repositories.sql_audit import SqlAuditRepository
+from app.repositories.sql_users import SqlUserRepository
+from app.services.auth_service import AuthService
 
 ADMIN_EMAIL = "admin.auth@example.com"
 ADMIN_PASSWORD = "Tide!Forest-Quartz-4829"

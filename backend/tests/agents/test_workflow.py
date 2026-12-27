@@ -12,8 +12,7 @@ from app.agents.schemas import CandidateInput, WorkflowInput, WorkflowResult
 from app.llm.base import LLMClient, LLMError
 from app.matching.embeddings import EmbeddingUnavailableError, LexicalEmbedder
 from app.matching.engine import HybridMatcher
-from app.schemas.job import JobStatus
-from app.schemas.job import Job
+from app.schemas.job import Job, JobStatus
 from app.schemas.parsed_resume import EducationLevel, ParsedResume
 from tests.fixtures.matching import make_job, make_resume
 

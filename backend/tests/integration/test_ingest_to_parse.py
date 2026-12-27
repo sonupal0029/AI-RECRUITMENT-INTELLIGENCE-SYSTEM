@@ -2,12 +2,14 @@
 """Phase 3 -> Phase 4: file bytes in, structured profile out."""
 
 import io
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, cast
+from typing import Any, cast
 
 import docx
 import pymupdf
 import pytest
+
 from app.nlp.parser import ResumeParser
 from app.resume.service import ResumeIngestService
 from app.resume.storage import FileStorage

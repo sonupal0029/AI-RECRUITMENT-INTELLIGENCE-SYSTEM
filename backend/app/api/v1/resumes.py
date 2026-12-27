@@ -4,9 +4,9 @@
 from typing import Any, cast
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
-from app.services.candidate_service import CandidateService
 
 from app.core.security import require_dashboard_token
+from app.services.candidate_service import CandidateService
 
 router = APIRouter(
     prefix="/resumes",

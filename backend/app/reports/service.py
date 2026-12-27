@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -62,7 +62,7 @@ class ReportService:
             temporary_path.replace(final_path)
 
             file_bytes = final_path.read_bytes()
-            created_at = datetime.now(timezone.utc)
+            created_at = datetime.now(UTC)
 
             record = ReportRecord(
                 id=report_id,

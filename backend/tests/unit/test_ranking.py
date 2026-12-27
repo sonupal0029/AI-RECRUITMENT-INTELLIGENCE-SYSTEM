@@ -1,5 +1,6 @@
-import pytest
 from typing import Any
+
+import pytest
 
 from app.ranking.service import NARRATIVE_LIMIT, build_pool, rank_candidates
 from app.schemas.matching import Confidence

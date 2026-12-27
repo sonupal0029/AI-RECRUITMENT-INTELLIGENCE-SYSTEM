@@ -4,8 +4,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.analytics.service import AnalyticsService
-from app.schemas.analytics import CandidateAnalytics
 from app.core.security import require_dashboard_token
+from app.schemas.analytics import CandidateAnalytics
 
 router = APIRouter(
     prefix="/analytics",

@@ -7,9 +7,9 @@ os.environ.setdefault("LLM_PROVIDER", "none")
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings, get_settings
-from sqlalchemy.orm import Session, sessionmaker
 from app.main import create_app
 
 

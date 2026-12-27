@@ -2,24 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Callable
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, NotFoundError
-from app.db.auth_models import (
-    RefreshTokenRecord as RefreshToken,
-    RoleRecord as Role,
-    UserRecord as User,
-)
+from app.db.auth_models import RefreshTokenRecord as RefreshToken
+from app.db.auth_models import RoleRecord as Role
+from app.db.auth_models import UserRecord as User
 from app.db.session import session_scope
 from app.security.permissions import ROLE_DESCRIPTIONS
-
 
 ScopeFactory = Callable[[], AbstractContextManager[Session]]
 

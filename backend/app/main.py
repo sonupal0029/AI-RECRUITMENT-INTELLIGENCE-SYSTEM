@@ -13,14 +13,14 @@ from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
-from app.db.models import Base
 from app.db import auth_models as _auth_models  # noqa: F401 - register auth tables in Base.metadata
+from app.db.models import Base
 from app.db.session import build_session_factory, session_scope
 from app.repositories.job_repository import InMemoryJobRepository
-from app.repositories.sql_candidates import SqlCandidateRepository
 from app.repositories.sql_audit import SqlAuditRepository
-from app.repositories.sql_users import SqlUserRepository
+from app.repositories.sql_candidates import SqlCandidateRepository
 from app.repositories.sql_job_repository import SQLAlchemyJobRepository
+from app.repositories.sql_users import SqlUserRepository
 from app.services.auth_service import AuthService
 from app.services.candidate_service import CandidateService
 from app.services.job_service import JobService
