@@ -24,9 +24,15 @@ numpy>=1.26
 # Ranking and Excel export
 openpyxl>=3.1,<4.0
 
+# Phase 10 - Agent workflow
+langgraph>=1.3,<2.0
+
 # Phase 8 - PostgreSQL persistence
 SQLAlchemy>=2.0,<3.0
 alembic>=1.13,<2.0
 psycopg[binary]>=3.2,<4.0
 pandas>=2.2,<3
 pyspark>=3.5,<4.1
+PyJWT[crypto]>=2.10,<3
+pwdlib[argon2]>=0.2,<1
+email-validator>=2.2,<3

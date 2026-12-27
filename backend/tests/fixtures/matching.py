@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from app.matching.embeddings import LexicalEmbedder
 from app.matching.engine import HybridMatcher
@@ -22,7 +23,7 @@ from app.schemas.parsed_resume import (
 DESC = "Build Spark and Kafka streaming pipelines on AWS using Python and SQL. Own data quality and orchestration."
 
 
-def make_job(**kw) -> Job:
+def make_job(**kw: Any) -> Job:
     base = dict(
         id="job-1",
         title="Senior Data Engineer",
@@ -37,13 +38,13 @@ def make_job(**kw) -> Job:
 
 
 def make_resume(
-    name="Jane Testwell",
-    email=None,
-    skills=("python", "sql", "spark", "aws", "docker"),
-    months=96,
-    edu=EducationLevel.BACHELORS,
-    certs=("AWS Certified Developer - Associate",),
-    titles=("Data Engineer",),
+    name: str = "Jane Testwell",
+    email: str | None = None,
+    skills: tuple[str, ...] = ("python", "sql", "spark", "aws", "docker"),
+    months: int | None = 96,
+    edu: EducationLevel | None = EducationLevel.BACHELORS,
+    certs: tuple[str, ...] = ("AWS Certified Developer - Associate",),
+    titles: tuple[str, ...] = ("Data Engineer",),
 ) -> ParsedResume:
     jobs = [
         Employment(

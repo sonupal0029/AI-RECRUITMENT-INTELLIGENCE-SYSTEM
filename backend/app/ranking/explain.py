@@ -41,7 +41,10 @@ def build_explanation(job: Job, result: MatchResult) -> Explanation:
         )
 
     pct = round(result.completeness * 100)
-    summary = f"Scored {result.total_score:.0f}/100 with {result.confidence.value} confidence (based on {pct}% of the job's criteria)."
+    summary = (
+        f"Scored {result.total_score:.0f}/100 with {result.confidence.value} confidence "
+        f"(based on {pct}% of the job's criteria)."
+    )
 
     strengths: list[str] = []
     gaps: list[str] = []
@@ -86,7 +89,10 @@ def build_explanation(job: Job, result: MatchResult) -> Explanation:
     if result.confidence is Confidence.LOW:
         caution = "Low confidence: much of the requested information is missing, so a human should read this resume."
     elif unknowns:
-        caution = "Some criteria could not be assessed; they were left out of the score rather than counted against the candidate."
+        caution = (
+            "Some criteria could not be assessed; they were left out of the score "
+            "rather than counted against the candidate."
+        )
     return Explanation(summary=summary, strengths=strengths, gaps=gaps, unknowns=unknowns, caution=caution)
 
 

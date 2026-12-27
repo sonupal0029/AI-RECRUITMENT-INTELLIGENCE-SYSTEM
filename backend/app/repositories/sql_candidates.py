@@ -1,4 +1,5 @@
-"""SQLAlchemy persistence for de-identified candidate profiles and match scores."""
+
+"""SQLAlchemy persistence for candidates, private profiles, audits and matches."""
 
 from __future__ import annotations
 
@@ -9,15 +10,19 @@ from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.db.models import CandidateRecord, MatchRecord
+from app.db.models import (
+    CandidateAuditRecord,
+    CandidateProfileRecord,
+    CandidateRecord,
+    MatchRecord,
+)
 from app.schemas.matching import MatchResult
 from app.schemas.parsed_resume import ParsedResume
 
 
 def profile_hash(resume: ParsedResume) -> str:
-    """Create a deterministic fingerprint from the structured resume profile."""
     profile = {
         "skills": sorted(resume.skill_names()),
         "experience_months": resume.total_experience_months,
@@ -32,7 +37,7 @@ def profile_hash(resume: ParsedResume) -> str:
 
 
 class SqlCandidateRepository:
-    def __init__(self, session_factory: sessionmaker):
+    def __init__(self, session_factory: sessionmaker[Session]):
         self._sessions = session_factory
 
     def add_if_new(
@@ -47,7 +52,6 @@ class SqlCandidateRepository:
             existing = session.execute(
                 select(CandidateRecord).where(CandidateRecord.sha256 == sha256)
             ).scalar_one_or_none()
-
             if existing is not None:
                 return existing, False
 
@@ -62,7 +66,6 @@ class SqlCandidateRepository:
                 created_at=datetime.now(UTC),
             )
             session.add(candidate)
-
             try:
                 session.commit()
                 session.refresh(candidate)
@@ -84,13 +87,7 @@ class SqlCandidateRepository:
         status: str,
         mongo_profile_id: str | None = None,
     ) -> CandidateRecord:
-        """Persist only analytics-safe profile attributes.
-
-        mongo_profile_id is accepted for interface compatibility but is not
-        persisted in this SQL analytics record.
-        """
         del mongo_profile_id
-
         profile = {
             "skills": sorted(resume.skill_names()),
             "experience_months": resume.total_experience_months,
@@ -98,20 +95,90 @@ class SqlCandidateRepository:
                 resume.highest_education.value if resume.highest_education else None
             ),
         }
+        full_profile = resume.model_dump(mode="json")
 
         with self._sessions() as session:
             candidate = session.get(CandidateRecord, candidate_id)
             if candidate is None:
                 raise KeyError(candidate_id)
-
-            if candidate.status == "erased":
-                raise ValueError("Cannot restore an erased candidate profile")
+            if candidate.status in {"erasure_pending", "erased"}:
+                raise ValueError("Cannot restore a pending or erased candidate profile")
 
             candidate.profile_json = profile
             candidate.status = status
+
+            stored = session.get(CandidateProfileRecord, candidate_id)
+            if stored is None:
+                stored = CandidateProfileRecord(
+                    candidate_id=candidate_id,
+                    profile_json=full_profile,
+                    updated_at=datetime.now(UTC),
+                )
+                session.add(stored)
+            else:
+                stored.profile_json = full_profile
+                stored.updated_at = datetime.now(UTC)
+
             session.commit()
             session.refresh(candidate)
             return candidate
+
+    def get(self, candidate_id: str) -> CandidateRecord | None:
+        with self._sessions() as session:
+            return session.get(CandidateRecord, candidate_id)
+
+    def get_profile(self, candidate_id: str) -> dict[str, object] | None:
+        with self._sessions() as session:
+            stored = session.get(CandidateProfileRecord, candidate_id)
+            if stored is None:
+                return None
+            return dict(stored.profile_json)
+
+    def list_candidates(
+        self,
+        *,
+        status: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> tuple[list[CandidateRecord], int]:
+        with self._sessions() as session:
+            query = select(CandidateRecord).where(
+                CandidateRecord.status.notin_(("erasure_pending", "erased"))
+            )
+            if status:
+                query = query.where(CandidateRecord.status == status)
+            records = session.execute(
+                query.order_by(CandidateRecord.created_at.desc())
+                .offset(offset).limit(limit)
+            ).scalars().all()
+            count_query = select(CandidateRecord).where(
+                CandidateRecord.status.notin_(("erasure_pending", "erased"))
+            )
+            if status:
+                count_query = count_query.where(CandidateRecord.status == status)
+            from sqlalchemy import func
+            total = session.execute(
+                select(func.count()).select_from(count_query.subquery())
+            ).scalar_one()
+            return list(records), int(total)
+
+    def audit(
+        self,
+        candidate_id: str,
+        *,
+        action: str,
+        actor: str,
+        details: dict[str, object] | None = None,
+    ) -> None:
+        with self._sessions() as session:
+            session.add(CandidateAuditRecord(
+                candidate_id=candidate_id,
+                action=action,
+                actor=actor,
+                created_at=datetime.now(UTC),
+                details=details,
+            ))
+            session.commit()
 
     def analytics_rows(self) -> list[tuple[str, list[str], int | None, str | None, str]]:
         with self._sessions() as session:
@@ -121,7 +188,6 @@ class SqlCandidateRepository:
                     CandidateRecord.profile_json.is_not(None),
                 )
             ).scalars().all()
-
             return [
                 (
                     record.id,
@@ -131,7 +197,19 @@ class SqlCandidateRepository:
                     record.status,
                 )
                 for record in records
+                if record.profile_json is not None
             ]
+
+    def mark_erasure_pending(self, candidate_id: str) -> bool:
+        """Commit the pending state before private data cleanup begins."""
+        with self._sessions() as session:
+            candidate = session.get(CandidateRecord, candidate_id)
+            if candidate is None or candidate.status == "erased":
+                return False
+
+            candidate.status = "erasure_pending"
+            session.commit()
+            return True
 
     def anonymise(self, candidate_id: str) -> None:
         with self._sessions() as session:
@@ -139,25 +217,23 @@ class SqlCandidateRepository:
             if candidate is None:
                 return
 
+            session.query(CandidateProfileRecord).filter(
+                CandidateProfileRecord.candidate_id == candidate_id
+            ).delete(synchronize_session=False)
+            session.query(MatchRecord).filter(
+                MatchRecord.candidate_id == candidate_id
+            ).delete(synchronize_session=False)
+
             candidate.status = "erased"
             candidate.profile_json = None
             candidate.filename = None
             candidate.sha256 = None
             candidate.file_ext = None
-
-            session.execute(
-                select(MatchRecord).where(MatchRecord.candidate_id == candidate_id)
-            ).scalars().all()
-
-            session.query(MatchRecord).filter(
-                MatchRecord.candidate_id == candidate_id
-            ).delete(synchronize_session=False)
-
             session.commit()
 
 
 class SqlMatchRepository:
-    def __init__(self, session_factory: sessionmaker):
+    def __init__(self, session_factory: sessionmaker[Session]):
         self._sessions = session_factory
 
     def save(
@@ -171,8 +247,8 @@ class SqlMatchRepository:
             candidate = session.get(CandidateRecord, candidate_id)
             if candidate is None:
                 raise KeyError(candidate_id)
-            if candidate.status == "erased":
-                raise ValueError("Cannot save a match for an erased candidate")
+            if candidate.status in {"erasure_pending", "erased"}:
+                raise ValueError("Cannot save a match for a pending or erased candidate")
 
             existing = session.execute(
                 select(MatchRecord).where(
@@ -181,7 +257,6 @@ class SqlMatchRepository:
                     MatchRecord.job_version == result.job_version,
                 )
             ).scalar_one_or_none()
-
             if existing is None:
                 existing = MatchRecord(
                     candidate_id=candidate_id,
@@ -194,23 +269,17 @@ class SqlMatchRepository:
             existing.confidence = result.confidence.value
             existing.profile_hash = profile_hash_
             existing.scored_at = result.scored_at
-
             session.commit()
             session.refresh(existing)
             return existing
 
     def latest_scores(
-        self,
-        job_id: str,
-        job_version: int,
+        self, job_id: str, job_version: int
     ) -> dict[str, tuple[float | None, str | None]]:
         with self._sessions() as session:
             records = session.execute(
                 select(MatchRecord)
-                .join(
-                    CandidateRecord,
-                    CandidateRecord.id == MatchRecord.candidate_id,
-                )
+                .join(CandidateRecord, CandidateRecord.id == MatchRecord.candidate_id)
                 .where(
                     MatchRecord.job_id == job_id,
                     MatchRecord.job_version == job_version,
@@ -218,7 +287,6 @@ class SqlMatchRepository:
                     CandidateRecord.profile_json.is_not(None),
                 )
             ).scalars().all()
-
             return {
                 record.candidate_id: (record.score, record.confidence)
                 for record in records

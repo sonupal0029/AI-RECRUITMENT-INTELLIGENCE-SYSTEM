@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Any
 
 import pytest
 
@@ -18,8 +19,9 @@ def parse(text: str) -> ParsedResume:
 
 
 # ------------------------------------------------------------------ end-to-end accuracy
-def test_standard_resume_field_accuracy():
-    r, e = parse(R.STANDARD), R.STANDARD_EXPECT
+def test_standard_resume_field_accuracy() -> None:
+    r = parse(R.STANDARD)
+    e: dict[str, Any] = R.STANDARD_EXPECT
     assert r.contact.name == e["name"] and r.contact.email == e["email"]
     assert r.contact.phone == e["phone"] and r.contact.location == e["location"]
     assert e["skills"] <= r.skill_names()
@@ -35,7 +37,7 @@ def test_standard_resume_field_accuracy():
     assert r.unknown_fields == []
 
 
-def test_caps_headings_and_pipe_tables():
+def test_caps_headings_and_pipe_tables() -> None:
     r = parse(R.CAPS_TABLE)
     assert r.contact.name == "Rahul Vermafake"
     assert r.contact.email == "rahul.v@example.test" and r.contact.phone == "+919123456780"
@@ -46,7 +48,7 @@ def test_caps_headings_and_pipe_tables():
     assert r.total_experience_months == 6 * 12  # 2017-2020 + 2020-2023, year-only dates are mid-year
 
 
-def test_freeform_resume_without_headings_warns_and_still_finds_basics():
+def test_freeform_resume_without_headings_warns_and_still_finds_basics() -> None:
     r = parse(R.FREEFORM)
     assert r.contact.name == "Priya Samplestein" and r.contact.email == "priya.s@example.test"
     assert {"python", "django", "postgresql", "docker"} <= r.skill_names()
@@ -55,7 +57,7 @@ def test_freeform_resume_without_headings_warns_and_still_finds_basics():
     assert r.total_experience_months == 42  # Mar 2019 -> end of Aug 2022, inclusive
 
 
-def test_minimal_resume_is_unknown_not_zero():
+def test_minimal_resume_is_unknown_not_zero() -> None:
     r = parse(R.MINIMAL)
     assert r.total_experience_months is None and r.total_experience_years is None
     assert r.highest_education is None and r.employment == [] and r.skills == []
@@ -63,7 +65,7 @@ def test_minimal_resume_is_unknown_not_zero():
     assert "name" not in r.unknown_fields
 
 
-def test_fresher_overlap_future_date_and_phone_region():
+def test_fresher_overlap_future_date_and_phone_region() -> None:
     r = parse(R.FRESHER)
     assert r.contact.phone == "+14155550100"
     assert len(r.employment) == 2
@@ -74,19 +76,19 @@ def test_fresher_overlap_future_date_and_phone_region():
     assert "go" in r.skill_names() and "r" in r.skill_names()  # ambiguous, but inside a skills list
 
 
-def test_lookalikes_do_not_match():
+def test_lookalikes_do_not_match() -> None:
     r = parse(R.LOOKALIKES)
     names = r.skill_names()
     assert "javascript" in names and "mysql" in names
     assert not ({"java", "sql", "git", "go", "r", "spring", "c"} & names)
 
 
-def test_parser_never_crashes_on_garbage():
+def test_parser_never_crashes_on_garbage() -> None:
     for junk in ["", "   \n\n  ", "@@@@ ### 1234", "A" * 5000, "\x00\x01 Skills:", "Skills:\nExperience:\nEducation:"]:
         assert isinstance(parse(junk), ParsedResume)
 
 
-def test_schema_has_no_protected_attribute_fields():
+def test_schema_has_no_protected_attribute_fields() -> None:
     forbidden = {
         "age",
         "gender",
@@ -101,9 +103,9 @@ def test_schema_has_no_protected_attribute_fields():
         "disability",
     }
 
-    def names(model: type) -> set[str]:
+    def names(model: type[Any]) -> set[str]:
         out: set[str] = set()
-        for n, f in model.model_fields.items():  # type: ignore[attr-defined]
+        for n, f in model.model_fields.items():
             out.add(n.lower())
             for arg in getattr(f.annotation, "__args__", ()):
                 if hasattr(arg, "model_fields"):
@@ -120,12 +122,12 @@ def test_schema_has_no_protected_attribute_fields():
 
 
 # ------------------------------------------------------------------ units
-def test_normalizer_preserves_programming_punctuation():
+def test_normalizer_preserves_programming_punctuation() -> None:
     out = normalize_for_parsing("C++, C#, .NET and Node.js\u00a0 dev-\nops")
     assert "C++" in out and "C#" in out and ".NET" in out and "Node.js" in out and "devops" in out
 
 
-def test_sections_inline_and_headings():
+def test_sections_inline_and_headings() -> None:
     s = split_sections("Jane Doe\nSkills: Python, SQL\nEXPERIENCE\nDev at X 2020 - 2021\nEducation was great fun")
     assert s.get("header") == ["Jane Doe"]
     assert s.get("skills") == ["Python, SQL"] and "experience" in s
@@ -144,12 +146,12 @@ def test_sections_inline_and_headings():
         ("Built REST APIs in Node.js", {"rest api", "node.js"}),
     ],
 )
-def test_taxonomy_matches(line, expected):
+def test_taxonomy_matches(line: str, expected: set[str]) -> None:
     got = {e.canonical for e, _ in get_taxonomy().find(line, in_skills_section=False)}
     assert got == expected
 
 
-def test_taxonomy_ambiguous_requires_list_context():
+def test_taxonomy_ambiguous_requires_list_context() -> None:
     t = get_taxonomy()
     assert not t.find("I will go and read about R today", in_skills_section=False)
     assert {e.canonical for e, _ in t.find("Python, R, Go", in_skills_section=False)} >= {"r", "go"}
@@ -169,30 +171,30 @@ def test_taxonomy_ambiguous_requires_list_context():
         ("hello", None),
     ],
 )
-def test_parse_date(tok, expected):
+def test_parse_date(tok: str, expected: date | None) -> None:
     assert experience.parse_date(tok, today=TODAY) == expected
 
 
-def test_union_of_overlapping_jobs():
+def test_union_of_overlapping_jobs() -> None:
     jobs, _ = experience.parse_employment(
         ["Engineer, A Corp, Jan 2020 - Dec 2021", "Consultant, B Corp, Jun 2021 - Jun 2022"], today=TODAY
     )
     assert experience.total_experience_months(jobs, today=TODAY) == 30  # Jan 2020 -> end of Jun 2022, not 24 + 12
 
 
-def test_reversed_dates_are_ignored_with_warning():
+def test_reversed_dates_are_ignored_with_warning() -> None:
     jobs, w = experience.parse_employment(["Engineer, A Corp, 2022 - 2019"], today=TODAY)
     assert jobs == [] and w
 
 
-def test_stated_experience_kept_separate_and_bounded():
+def test_stated_experience_kept_separate_and_bounded() -> None:
     assert experience.stated_experience_years("over 5+ years of experience") == 5.0
     assert experience.stated_experience_years("experience of 3 years in QA") == 3.0
     assert experience.stated_experience_years("99 years of experience") is None
     assert experience.stated_experience_years("no claim here") is None
 
 
-def test_education_short_forms_only_inside_education_section():
+def test_education_short_forms_only_inside_education_section() -> None:
     assert education.parse_education(["MS Excel and MS Word expert"], in_education_section=False) == []
     got = education.parse_education(
         ["M.E. in Electronics, Sample Institute of Technology, 2012"], in_education_section=True
@@ -200,7 +202,7 @@ def test_education_short_forms_only_inside_education_section():
     assert got[0].level is EducationLevel.MASTERS and got[0].end_year == 2012
 
 
-def test_education_levels_and_institution():
+def test_education_levels_and_institution() -> None:
     e = education.parse_education(["Ph.D. in Physics", "Sample University, 2019"], in_education_section=True)[0]
     assert e.level is EducationLevel.DOCTORATE and e.field == "Physics"
     assert e.institution == "Sample University" and e.end_year == 2019
@@ -210,17 +212,17 @@ def test_education_levels_and_institution():
     )
 
 
-def test_phone_validation_does_not_invent_numbers():
+def test_phone_validation_does_not_invent_numbers() -> None:
     assert contact.extract_phone("call 12345", "IN") == (None, None)
     e164, raw = contact.extract_phone("tel 98765 43210", "IN")
     assert e164 == "+919876543210" and raw
 
 
-def test_email_extraction_lowercases_and_dedupes():
+def test_email_extraction_lowercases_and_dedupes() -> None:
     assert contact.extract_emails("A@X.test, a@x.test; b@y.test.") == ["a@x.test", "b@y.test"]
 
 
-def test_name_not_taken_from_job_title_or_heading():
+def test_name_not_taken_from_job_title_or_heading() -> None:
     assert contact.extract_name(["Resume", "Senior Data Engineer", "Jane Testwell"])[0] == "Jane Testwell"
     assert contact.extract_name(["CURRICULUM VITAE", "5 years experience"])[0] not in {
         "Curriculum Vitae",
@@ -228,7 +230,7 @@ def test_name_not_taken_from_job_title_or_heading():
     }
 
 
-def test_languages_ignore_programming_languages():
+def test_languages_ignore_programming_languages() -> None:
     assert entities.parse_languages(["Python, Java, English (Fluent), French and German"]) == [
         "English",
         "French",

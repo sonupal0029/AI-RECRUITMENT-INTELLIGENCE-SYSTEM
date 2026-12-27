@@ -7,12 +7,14 @@ They never drop tables or modify the main recruitment database.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable, Generator
 from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import delete
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.errors import ConflictError
 from app.db.models import Base, JobRecord, JobVersionRecord
@@ -23,7 +25,7 @@ from app.schemas.job import EmploymentType, Job, JobStatus
 
 
 @pytest.fixture(scope="module")
-def sql_repository():
+def sql_repository() -> Generator[tuple[SQLAlchemyJobRepository, sessionmaker[Session], Engine], None, None]:
     """Create a repository connected only to recruitment_test."""
     database_url = os.getenv("TEST_DATABASE_URL")
 
@@ -51,7 +53,11 @@ def sql_repository():
 
 
 @pytest.fixture
-def tracked_job_ids(sql_repository):
+def tracked_job_ids(
+    sql_repository: tuple[
+        SQLAlchemyJobRepository, sessionmaker[Session], Engine
+    ],
+) -> Generator[list[str], None, None]:
     """Track test-generated IDs and clean only those records."""
     _, session_factory, _ = sql_repository
     job_ids: list[str] = []
@@ -72,7 +78,7 @@ def tracked_job_ids(sql_repository):
 
 
 @pytest.fixture
-def make_job(tracked_job_ids):
+def make_job(tracked_job_ids: list[str]) -> Callable[..., Job]:
     """Factory for valid Job instances with unique IDs."""
 
     def _make_job(
@@ -109,7 +115,12 @@ def make_job(tracked_job_ids):
     return _make_job
 
 
-def test_add_and_get_job(sql_repository, make_job):
+def test_add_and_get_job(
+    sql_repository: tuple[
+        SQLAlchemyJobRepository, sessionmaker[Session], Engine
+    ],
+    make_job: Callable[..., Job],
+) -> None:
     repository, _, _ = sql_repository
     job = make_job()
 
@@ -125,7 +136,12 @@ def test_add_and_get_job(sql_repository, make_job):
     assert retrieved.mandatory_skills == job.mandatory_skills
 
 
-def test_add_duplicate_job_id_raises_value_error(sql_repository, make_job):
+def test_add_duplicate_job_id_raises_value_error(
+    sql_repository: tuple[
+        SQLAlchemyJobRepository, sessionmaker[Session], Engine
+    ],
+    make_job: Callable[..., Job],
+) -> None:
     repository, _, _ = sql_repository
     job = make_job()
 
@@ -135,7 +151,12 @@ def test_add_duplicate_job_id_raises_value_error(sql_repository, make_job):
         repository.add(job)
 
 
-def test_get_deleted_job_visibility(sql_repository, make_job):
+def test_get_deleted_job_visibility(
+    sql_repository: tuple[
+        SQLAlchemyJobRepository, sessionmaker[Session], Engine
+    ],
+    make_job: Callable[..., Job],
+) -> None:
     repository, _, _ = sql_repository
 
     job = make_job(status=JobStatus.DELETED)
@@ -148,7 +169,12 @@ def test_get_deleted_job_visibility(sql_repository, make_job):
     assert deleted_job.status is JobStatus.DELETED
 
 
-def test_save_creates_version_history(sql_repository, make_job):
+def test_save_creates_version_history(
+    sql_repository: tuple[
+        SQLAlchemyJobRepository, sessionmaker[Session], Engine
+    ],
+    make_job: Callable[..., Job],
+) -> None:
     repository, _, _ = sql_repository
     original = make_job()
 
@@ -177,7 +203,12 @@ def test_save_creates_version_history(sql_repository, make_job):
     assert history[0].title == "Senior Data Engineer"
 
 
-def test_save_rejects_stale_snapshot(sql_repository, make_job):
+def test_save_rejects_stale_snapshot(
+    sql_repository: tuple[
+        SQLAlchemyJobRepository, sessionmaker[Session], Engine
+    ],
+    make_job: Callable[..., Job],
+) -> None:
     repository, _, _ = sql_repository
     original = make_job()
 
@@ -209,7 +240,12 @@ def test_save_rejects_stale_snapshot(sql_repository, make_job):
     assert current.version == 2
 
 
-def test_save_rejects_invalid_version_increment(sql_repository, make_job):
+def test_save_rejects_invalid_version_increment(
+    sql_repository: tuple[
+        SQLAlchemyJobRepository, sessionmaker[Session], Engine
+    ],
+    make_job: Callable[..., Job],
+) -> None:
     repository, _, _ = sql_repository
     original = make_job()
 
@@ -227,7 +263,12 @@ def test_save_rejects_invalid_version_increment(sql_repository, make_job):
         repository.save(invalid_update, snapshot_of=original)
 
 
-def test_search_filters_and_paginates(sql_repository, make_job):
+def test_search_filters_and_paginates(
+    sql_repository: tuple[
+        SQLAlchemyJobRepository, sessionmaker[Session], Engine
+    ],
+    make_job: Callable[..., Job],
+) -> None:
     repository, _, _ = sql_repository
 
     first = make_job(
@@ -265,7 +306,12 @@ def test_search_filters_and_paginates(sql_repository, make_job):
     }
 
 
-def test_search_excludes_deleted_jobs(sql_repository, make_job):
+def test_search_excludes_deleted_jobs(
+    sql_repository: tuple[
+        SQLAlchemyJobRepository, sessionmaker[Session], Engine
+    ],
+    make_job: Callable[..., Job],
+) -> None:
     repository, _, _ = sql_repository
 
     active = make_job(title="Active Engineer")
@@ -288,7 +334,12 @@ def test_search_excludes_deleted_jobs(sql_repository, make_job):
     assert total == 1
 
 
-def test_search_filters_employment_type(sql_repository, make_job):
+def test_search_filters_employment_type(
+    sql_repository: tuple[
+        SQLAlchemyJobRepository, sessionmaker[Session], Engine
+    ],
+    make_job: Callable[..., Job],
+) -> None:
     repository, _, _ = sql_repository
 
     full_time = make_job(

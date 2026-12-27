@@ -1,3 +1,4 @@
+
 import pytest
 
 from app.core.errors import ExtractionError
@@ -9,7 +10,7 @@ from tests.fixtures import builders
 needs_ocr = pytest.mark.skipif(not extractors.ocr_available(), reason="tesseract not installed")
 
 
-def test_digital_pdf_text_and_method():
+def test_digital_pdf_text_and_method() -> None:
     r = extract_pdf(builders.text_pdf())
     assert r.method is ExtractionMethod.PYMUPDF and not r.ocr_used and r.page_count == 1
     assert "jane.testwell@example.test" in r.text and "Apache Spark" in r.text
@@ -17,13 +18,13 @@ def test_digital_pdf_text_and_method():
     assert r.warnings == []
 
 
-def test_pdf_page_cap_warns():
+def test_pdf_page_cap_warns() -> None:
     r = extract_pdf(builders.text_pdf(pages=extractors.MAX_PDF_PAGES + 2))
     assert any("first 30" in w for w in r.warnings)
 
 
 @needs_ocr
-def test_scanned_pdf_uses_ocr():
+def test_scanned_pdf_uses_ocr() -> None:
     r = extract_pdf(builders.scanned_pdf())
     assert r.ocr_used and r.method is ExtractionMethod.OCR
     assert r.ocr_mean_confidence is not None and r.ocr_mean_confidence > 60
@@ -32,39 +33,42 @@ def test_scanned_pdf_uses_ocr():
 
 
 @needs_ocr
-def test_mixed_pdf_reads_both_pages():
+def test_mixed_pdf_reads_both_pages() -> None:
     r = extract_pdf(builders.mixed_pdf())
     assert r.page_count == 2 and r.ocr_used
     assert "Jane Testwell" in r.text  # digital page
     assert "aws" in r.text.lower()  # scanned page
 
 
-def test_scanned_pdf_without_tesseract_fails_loudly(monkeypatch):
+def test_scanned_pdf_without_tesseract_fails_loudly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(extractors, "ocr_available", lambda: False)
     with pytest.raises(ExtractionError) as e:
         extract_pdf(builders.scanned_pdf())
     assert any("Tesseract" in w for w in e.value.details["warnings"])
 
 
-def test_blank_pdf_is_an_error_not_an_empty_resume(monkeypatch):
+def test_blank_pdf_is_an_error_not_an_empty_resume(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(extractors, "ocr_available", lambda: False)
     with pytest.raises(ExtractionError):
         extract_pdf(builders.blank_pdf())
 
 
-def test_encrypted_pdf_rejected():
+def test_encrypted_pdf_rejected() -> None:
     with pytest.raises(ExtractionError, match="password"):
         extract_pdf(builders.encrypted_pdf())
 
 
-def test_corrupt_pdf_rejected():
+def test_corrupt_pdf_rejected() -> None:
     with pytest.raises(ExtractionError):
         extract_pdf(b"%PDF-1.7\nthis is garbage")
 
 
-def test_docx_extracts_header_body_and_tables():
+def test_docx_extracts_header_body_and_tables() -> None:
     r = extract_docx(builders.docx_bytes())
-    assert r.method is ExtractionMethod.DOCX
     for needle in (
         "jane.testwell@example.test",
         "Senior Data Engineer",
@@ -73,28 +77,31 @@ def test_docx_extracts_header_body_and_tables():
         "B.Tech",
     ):
         assert needle in r.text
+    assert r.method is ExtractionMethod.DOCX
     assert "Employer | Acme Analytics Pvt Ltd" in r.text
 
 
-def test_corrupt_docx_rejected():
+def test_corrupt_docx_rejected() -> None:
     with pytest.raises(ExtractionError):
         extract_docx(b"PK\x03\x04garbage")
 
 
-def test_dispatch_rejects_unknown_ext():
+def test_dispatch_rejects_unknown_ext() -> None:
     with pytest.raises(ExtractionError):
         extract_text(b"x", ".txt")
 
 
-def test_normalize_text():
+def test_normalize_text() -> None:
     assert normalize_text("a \u00a0 b\r\n\r\n\r\n\r\nc\x00 ") == "a b\n\nc"
 
 
-def test_pdfplumber_fallback_is_used_for_sparse_page(monkeypatch):
+def test_pdfplumber_fallback_is_used_for_sparse_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     class FakePlumber:
-        closed = False
+        closed: bool = False
 
-        def close(self):
+        def close(self) -> None:
             self.closed = True
 
     fake_plumber = FakePlumber()
@@ -115,17 +122,19 @@ def test_pdfplumber_fallback_is_used_for_sparse_page(monkeypatch):
     assert fake_plumber.closed
 
 
-def test_pdfplumber_is_closed_when_page_processing_fails(monkeypatch):
+def test_pdfplumber_is_closed_when_page_processing_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     class FakePlumber:
-        closed = False
+        closed: bool = False
 
-        def close(self):
+        def close(self) -> None:
             self.closed = True
 
     fake_plumber = FakePlumber()
     calls = 0
 
-    def fail_after_fallback(text):
+    def fail_after_fallback(text: str) -> int:
         nonlocal calls
         calls += 1
         if calls == 2:

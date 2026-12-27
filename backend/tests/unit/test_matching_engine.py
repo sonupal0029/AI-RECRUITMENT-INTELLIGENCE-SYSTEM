@@ -1,5 +1,6 @@
 import itertools
 from datetime import date
+from typing import Any, Sequence
 
 import numpy as np
 import pytest
@@ -24,7 +25,7 @@ from tests.fixtures import resume_texts as R
 DESC = "Build Spark and Kafka streaming pipelines on AWS using Python and SQL. Own data quality and orchestration."
 
 
-def make_job(**kw) -> Job:
+def make_job(**kw: Any) -> Job:
     base = dict(
         id="job-1",
         title="Senior Data Engineer",
@@ -38,17 +39,17 @@ def make_job(**kw) -> Job:
     return Job(**{**base, **kw})
 
 
-def skill(name, line=None):
+def skill(name: str, line: str | None = None) -> SkillEvidence:
     return SkillEvidence(name=name, category=SkillCategory.TOOL, mentions=1, evidence=line or f"I use {name}")
 
 
 def make_resume(
-    skills=("python", "sql", "spark", "aws", "docker"),
-    months=96,
-    edu=EducationLevel.BACHELORS,
-    certs=("AWS Certified Developer - Associate",),
-    titles=("Data Engineer",),
-    **kw,
+    skills: tuple[str, ...] = ("python", "sql", "spark", "aws", "docker"),
+    months: int | None = 96,
+    edu: EducationLevel | None = EducationLevel.BACHELORS,
+    certs: tuple[str, ...] = ("AWS Certified Developer - Associate",),
+    titles: tuple[str, ...] = ("Data Engineer",),
+    **kw: Any,
 ) -> ParsedResume:
     jobs = [
         Employment(
@@ -74,22 +75,22 @@ def make_resume(
 
 
 @pytest.fixture
-def matcher():
+def matcher() -> HybridMatcher:
     return HybridMatcher(LexicalEmbedder())
 
 
 # ---------------------------------------------------------------- arithmetic & structure
-def test_perfect_candidate_scores_high_and_points_add_up(matcher):
+def test_perfect_candidate_scores_high_and_points_add_up(matcher: HybridMatcher) -> None:
     r = matcher.score(make_job(), make_resume(skills=("python", "sql", "spark", "aws", "airflow", "docker")))
     assert r.total_score is not None and r.total_score > 90
     assert r.completeness == 1.0 and r.confidence is Confidence.HIGH
     scored = [c for c in r.components if c.status is ComponentStatus.SCORED]
-    assert sum(c.effective_weight for c in scored) == pytest.approx(100, abs=0.05)
-    assert sum(c.points for c in scored) == pytest.approx(r.total_score, abs=0.1)
+    assert sum(c.effective_weight or 0.0 for c in scored) == pytest.approx(100, abs=0.05)
+    assert sum(c.points or 0.0 for c in scored) == pytest.approx(r.total_score, abs=0.1)
     assert r.missing_mandatory_skills == [] and sorted(r.matched_preferred_skills) == ["airflow", "docker"]
 
 
-def test_default_weights_applied_when_everything_known(matcher):
+def test_default_weights_applied_when_everything_known(matcher: HybridMatcher) -> None:
     r = matcher.score(make_job(), make_resume())
     assert {c.name: c.effective_weight for c in r.components if c.status is ComponentStatus.SCORED} == {
         "skills": 40.0,
@@ -100,7 +101,7 @@ def test_default_weights_applied_when_everything_known(matcher):
     }
 
 
-def test_skill_component_formula_and_evidence(matcher):
+def test_skill_component_formula_and_evidence(matcher: HybridMatcher) -> None:
     r = matcher.score(make_job(), make_resume(skills=("python", "sql", "docker")))
     c = r.component("skills")
     assert c.score == pytest.approx(0.75 * (2 / 4) + 0.25 * (1 / 2))
@@ -108,7 +109,7 @@ def test_skill_component_formula_and_evidence(matcher):
     assert any("python" in e for e in c.evidence) and "missing: spark, aws" in c.explanation
 
 
-def test_skills_only_mandatory_or_only_preferred(matcher):
+def test_skills_only_mandatory_or_only_preferred(matcher: HybridMatcher) -> None:
     only_m = matcher.score(make_job(preferred_skills=[]), make_resume(skills=("python", "sql")))
     assert only_m.component("skills").score == pytest.approx(0.5)
     only_p = matcher.score(make_job(mandatory_skills=[]), make_resume(skills=("docker",)))
@@ -117,7 +118,7 @@ def test_skills_only_mandatory_or_only_preferred(matcher):
     assert none.component("skills").status is ComponentStatus.NOT_APPLICABLE
 
 
-def test_custom_job_skill_unknown_to_taxonomy_is_found_in_resume_text(matcher):
+def test_custom_job_skill_unknown_to_taxonomy_is_found_in_resume_text(matcher: HybridMatcher) -> None:
     job = make_job(mandatory_skills=["python", "fortran77"])
     with_text = matcher.score(
         job, make_resume(skills=("python",)), resume_text="Maintained legacy FORTRAN77 numerical code. " * 3
@@ -127,13 +128,13 @@ def test_custom_job_skill_unknown_to_taxonomy_is_found_in_resume_text(matcher):
 
 
 # ---------------------------------------------------------------- unknown is not negative
-def test_minimal_resume_gets_no_score_not_zero(matcher):
+def test_minimal_resume_gets_no_score_not_zero(matcher: HybridMatcher) -> None:
     r = matcher.score(make_job(), ResumeParser(today=R.TODAY).parse(R.MINIMAL))
     assert r.total_score is None and r.confidence is Confidence.LOW and r.completeness == 0
     assert set(r.unknown_components) >= {"skills", "experience", "education"} and r.warnings
 
 
-def test_unknown_data_is_excluded_and_weights_renormalised(matcher):
+def test_unknown_data_is_excluded_and_weights_renormalised(matcher: HybridMatcher) -> None:
     known = matcher.score(make_job(), make_resume())
     no_edu = matcher.score(make_job(), make_resume(edu=None))
     edu = no_edu.component("education")
@@ -142,12 +143,12 @@ def test_unknown_data_is_excluded_and_weights_renormalised(matcher):
     assert no_edu.completeness == pytest.approx(0.9) and "education" in no_edu.warnings[0]
     # The total is exactly the weighted average of the components that DO have data - nothing is imputed.
     scored = [c for c in no_edu.components if c.status is ComponentStatus.SCORED]
-    expected = sum(c.configured_weight * c.score for c in scored) / sum(c.configured_weight for c in scored) * 100
+    expected = sum(c.configured_weight * (c.score or 0.0) for c in scored) / sum(c.configured_weight for c in scored) * 100
     assert no_edu.total_score == pytest.approx(expected, abs=0.06)
     assert known.component("education").points == 10.0  # sanity: it did count when known
 
 
-def test_missing_experience_is_unknown_but_stated_years_is_used_and_flagged(matcher):
+def test_missing_experience_is_unknown_but_stated_years_is_used_and_flagged(matcher: HybridMatcher) -> None:
     r = matcher.score(make_job(), make_resume(months=None))
     assert r.component("experience").status is ComponentStatus.UNKNOWN
     r2 = matcher.score(make_job(), make_resume(months=None, stated_experience_years=6.0))
@@ -155,14 +156,14 @@ def test_missing_experience_is_unknown_but_stated_years_is_used_and_flagged(matc
     assert c.status is ComponentStatus.SCORED and c.score == 1.0 and "not verified" in c.explanation
 
 
-def test_irrelevant_certificate_does_not_lower_score_vs_none(matcher):
+def test_irrelevant_certificate_does_not_lower_score_vs_none(matcher: HybridMatcher) -> None:
     none = matcher.score(make_job(), make_resume(certs=()))
     other = matcher.score(make_job(), make_resume(certs=("Certified Basket Weaver",)))
     assert none.total_score == other.total_score
     assert other.component("certifications").status is ComponentStatus.UNKNOWN
 
 
-def test_partial_and_fuzzy_certification_match(matcher):
+def test_partial_and_fuzzy_certification_match(matcher: HybridMatcher) -> None:
     job = make_job(preferred_certifications=["AWS Certified Developer", "PMP"])
     c = matcher.score(job, make_resume(certs=("AWS Certified Developer - Associate",))).component("certifications")
     assert c.score == 0.5 and "not found: PMP" in c.explanation
@@ -170,7 +171,7 @@ def test_partial_and_fuzzy_certification_match(matcher):
 
 # ---------------------------------------------------------------- experience / education / title
 @pytest.mark.parametrize("months,expected", [(0, 0.0), (30, 0.5), (60, 1.0), (240, 1.0)])
-def test_experience_linear_to_minimum_and_no_overqualification_penalty(matcher, months, expected):
+def test_experience_linear_to_minimum_and_no_overqualification_penalty(matcher: HybridMatcher, months: Any, expected: Any) -> None:
     r = matcher.score(make_job(min_experience_years=5, max_experience_years=8), make_resume(months=months))
     assert r.component("experience").score == pytest.approx(expected)
     if months == 240:
@@ -186,23 +187,26 @@ def test_experience_linear_to_minimum_and_no_overqualification_penalty(matcher, 
         (EducationLevel.DOCTORATE, 1.0),
     ],
 )
-def test_education_levels_vs_masters_requirement(matcher, have, expected):
+def test_education_levels_vs_masters_requirement(matcher: HybridMatcher, have: Any, expected: Any) -> None:
     r = matcher.score(make_job(min_education=EducationLevel.MASTERS), make_resume(edu=have))
     assert r.component("education").score == pytest.approx(expected, abs=1e-3)
 
 
-def test_title_component_only_when_weighted(matcher):
+def test_title_component_only_when_weighted(matcher: HybridMatcher) -> None:
     assert matcher.score(make_job(), make_resume()).component("title").status is ComponentStatus.NOT_APPLICABLE
     w = ScoringWeights(skills=35, semantic=20, experience=15, education=10, certifications=5, title=15)
     good = matcher.score(make_job(weights=w), make_resume(titles=("Senior Data Engineer",)))
     bad = matcher.score(make_job(weights=w), make_resume(titles=("Pastry Chef",)))
-    assert good.component("title").score > bad.component("title").score
+    good_score = good.component("title").score
+    bad_score = bad.component("title").score
+    assert good_score is not None and bad_score is not None
+    assert good_score > bad_score
     assert (
         matcher.score(make_job(weights=w), make_resume(titles=())).component("title").status is ComponentStatus.UNKNOWN
     )
 
 
-def test_custom_weights_change_outcome_and_zero_weight_disables(matcher):
+def test_custom_weights_change_outcome_and_zero_weight_disables(matcher: HybridMatcher) -> None:
     skills_heavy = ScoringWeights(skills=80, semantic=0, experience=10, education=5, certifications=5, title=0)
     r = matcher.score(make_job(weights=skills_heavy), make_resume(skills=("python",)))
     assert r.component("semantic").status is ComponentStatus.NOT_APPLICABLE
@@ -211,7 +215,7 @@ def test_custom_weights_change_outcome_and_zero_weight_disables(matcher):
 
 
 # ---------------------------------------------------------------- fairness
-def test_score_ignores_identity_and_contact_fields(matcher):
+def test_score_ignores_identity_and_contact_fields(matcher: HybridMatcher) -> None:
     base = make_resume()
     other = make_resume(
         contact=Contact(
@@ -228,13 +232,13 @@ def test_score_ignores_identity_and_contact_fields(matcher):
     assert [c.points for c in a.components] == [c.points for c in b.components]
 
 
-def test_institution_names_do_not_enter_candidate_text():
+def test_institution_names_do_not_enter_candidate_text() -> None:
     r = make_resume()
     r.education[0].institution = "Very Prestigious University"
     assert "Prestigious" not in profile_text(r)
 
 
-def test_raw_text_is_sanitised_of_name_contact_and_demographics(matcher):
+def test_raw_text_is_sanitised_of_name_contact_and_demographics(matcher: HybridMatcher) -> None:
     raw = (
         "Jane Testwell\njane@example.test | +91 98765 43210\nGender: Female\nDate of Birth: 01/01/1990\n"
         "Marital Status: Married\nNationality: Fictionian\nData engineer with Spark, Kafka and AWS experience in Python and SQL."
@@ -245,7 +249,7 @@ def test_raw_text_is_sanitised_of_name_contact_and_demographics(matcher):
     assert "Spark" in clean and "Python" in clean
 
 
-def test_gender_and_name_swap_in_raw_text_does_not_change_score(matcher):
+def test_gender_and_name_swap_in_raw_text_does_not_change_score(matcher: HybridMatcher) -> None:
     body = "Data engineer building Spark and Kafka pipelines on AWS with Python and SQL for five years in production."
     t1 = f"Jane Testwell\nGender: Female\nDate of Birth: 01/01/1990\n{body}"
     t2 = f"Rahul Verma\nGender: Male\nDate of Birth: 05/05/1975\n{body}"
@@ -255,18 +259,20 @@ def test_gender_and_name_swap_in_raw_text_does_not_change_score(matcher):
 
 
 # ---------------------------------------------------------------- properties
-def test_adding_a_matching_skill_never_lowers_the_score(matcher):
+def test_adding_a_matching_skill_never_lowers_the_score(matcher: HybridMatcher) -> None:
     job = make_job()
     pool = ["python", "sql", "spark", "aws", "airflow", "docker"]
     for k in range(len(pool)):
         for subset in itertools.combinations(pool, k):
             lo = matcher.score(job, make_resume(skills=subset or ("git",))).total_score
+            assert lo is not None
             for extra in set(pool) - set(subset):
                 hi = matcher.score(job, make_resume(skills=(*subset, extra) if subset else ("git", extra))).total_score
+                assert hi is not None
                 assert hi >= lo - 1e-9, (subset, extra)
 
 
-def test_scores_always_within_bounds(matcher):
+def test_scores_always_within_bounds(matcher: HybridMatcher) -> None:
     for skills in [(), ("python",), ("python", "sql", "spark", "aws")]:
         for months in (None, 0, 12, 600):
             for edu in (None, EducationLevel.DIPLOMA, EducationLevel.DOCTORATE):
@@ -277,16 +283,16 @@ def test_scores_always_within_bounds(matcher):
 
 # ---------------------------------------------------------------- batching, caching, traceability
 class CountingEmbedder(LexicalEmbedder):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.calls: list[list[str]] = []
 
-    def embed(self, texts):
+    def embed(self, texts: Sequence[str]) -> np.ndarray:
         self.calls.append(list(texts))
         return super().embed(texts)
 
 
-def test_score_many_matches_single_scores_and_embeds_job_once():
+def test_score_many_matches_single_scores_and_embeds_job_once() -> None:
     emb = CountingEmbedder()
     m = HybridMatcher(emb)
     job = make_job()
@@ -304,17 +310,21 @@ def test_score_many_matches_single_scores_and_embeds_job_once():
     assert sum(1 for c in emb.calls if c == [jt]) == 1
 
 
-def test_result_is_traceable_to_job_version_and_embedder(matcher):
+def test_result_is_traceable_to_job_version_and_embedder(matcher: HybridMatcher) -> None:
     r = matcher.score(make_job(version=3), make_resume(), candidate_id="cand-9")
     assert (r.job_id, r.job_version, r.candidate_id) == ("job-1", 3, "cand-9")
     assert r.embedder == "lexical-hash-v1" and r.engine_version
     assert "job-1" not in job_text(make_job())
 
 
-def test_ranking_order_is_sensible_on_parsed_corpus(matcher):
+def test_ranking_order_is_sensible_on_parsed_corpus(matcher: HybridMatcher) -> None:
     parser = ResumeParser(today=R.TODAY)
     job = make_job()
     scores = {k: matcher.score(job, parser.parse(R.CORPUS[k]), candidate_id=k).total_score for k in R.CORPUS}
-    assert scores["standard"] > scores["caps_table"] > 0 and scores["standard"] > scores["fresher"]
+    standard = scores["standard"]
+    caps_table = scores["caps_table"]
+    fresher = scores["fresher"]
+    assert standard is not None and caps_table is not None and fresher is not None
+    assert standard > caps_table > 0 and standard > fresher
     assert scores["minimal"] is None
     assert np.isfinite([v for v in scores.values() if v is not None]).all()

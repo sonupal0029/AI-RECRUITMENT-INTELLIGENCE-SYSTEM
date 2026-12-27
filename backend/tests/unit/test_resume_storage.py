@@ -1,14 +1,16 @@
+"""Tests for resume file storage."""
 
 import hashlib
 import os
 import stat
+from pathlib import Path
 
 import pytest
 
 from app.resume.storage import FileStorage
 
 
-def test_save_read_exists_delete(tmp_path):
+def test_save_read_exists_delete(tmp_path: Path) -> None:
     s = FileStorage(tmp_path)
     data = b"data"
     digest = hashlib.sha256(data).hexdigest()
@@ -25,7 +27,7 @@ def test_save_read_exists_delete(tmp_path):
     assert s.delete(digest, ".pdf") is False
 
 
-def test_no_temp_files_left_behind(tmp_path):
+def test_no_temp_files_left_behind(tmp_path: Path) -> None:
     s = FileStorage(tmp_path)
     data = b"x"
     digest = hashlib.sha256(data).hexdigest()
@@ -37,20 +39,23 @@ def test_no_temp_files_left_behind(tmp_path):
     ]
 
 
-@pytest.mark.parametrize("sha", ["../../etc/passwd", "short", "G" * 64, "A" * 64])
-def test_rejects_non_hash_keys(tmp_path, sha):
+@pytest.mark.parametrize(
+    "sha",
+    ["../../etc/passwd", "short", "G" * 64, "A" * 64],
+)
+def test_rejects_non_hash_keys(tmp_path: Path, sha: str) -> None:
     with pytest.raises(ValueError):
         FileStorage(tmp_path).path_for(sha, ".pdf")
 
 
-def test_rejects_unknown_extension(tmp_path):
+def test_rejects_unknown_extension(tmp_path: Path) -> None:
     digest = hashlib.sha256(b"x").hexdigest()
 
     with pytest.raises(ValueError):
         FileStorage(tmp_path).path_for(digest, ".exe")
 
 
-def test_file_permissions_private(tmp_path):
+def test_file_permissions_private(tmp_path: Path) -> None:
     data = b"x"
     digest = hashlib.sha256(data).hexdigest()
 
@@ -63,7 +68,9 @@ def test_file_permissions_private(tmp_path):
         assert p.is_file()
 
 
-def test_save_rejects_hash_that_does_not_match_data(tmp_path):
+def test_save_rejects_hash_that_does_not_match_data(
+    tmp_path: Path,
+) -> None:
     s = FileStorage(tmp_path)
     wrong_hash = hashlib.sha256(b"other content").hexdigest()
 
@@ -74,13 +81,14 @@ def test_save_rejects_hash_that_does_not_match_data(tmp_path):
 
 
 def test_save_cleans_up_temp_file_when_atomic_replace_fails(
-    tmp_path, monkeypatch
-):
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     s = FileStorage(tmp_path)
     data = b"resume content"
     digest = hashlib.sha256(data).hexdigest()
 
-    def fail_replace(source, destination):
+    def fail_replace(source: str | Path, destination: str | Path) -> None:
         raise OSError("Simulated atomic replace failure")
 
     monkeypatch.setattr("app.resume.storage.os.replace", fail_replace)

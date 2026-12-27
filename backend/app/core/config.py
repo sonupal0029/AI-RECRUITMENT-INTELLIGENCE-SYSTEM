@@ -47,12 +47,22 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_json: bool = False
     api_v1_prefix: str = "/api/v1"
+    api_docs_enabled: bool = False
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
 
     # --- Security ----------------------------------------------------------
     jwt_secret_key: SecretStr = SecretStr("")
+    admin_email: str = "admin@recruitment.local"
+    admin_password_hash: SecretStr = SecretStr("")
+    dashboard_access_token: SecretStr = SecretStr("")
+    candidate_erasure_admin_token: SecretStr = SecretStr("")
     jwt_algorithm: str = "HS256"
+    jwt_issuer: str = Field(default="ai-recruitment-intelligence-system", min_length=1)
     access_token_expire_minutes: int = Field(default=60, ge=1, le=1440)
+    password_min_length: int = Field(default=12, ge=8, le=128)
+    login_max_failures: int = Field(default=5, ge=1, le=20)
+    login_lockout_minutes: int = Field(default=15, ge=1, le=1440)
+    refresh_token_expire_days: int = Field(default=7, ge=1, le=90)
     rate_limit_per_minute: int = Field(default=120, ge=1)
 
     # --- PostgreSQL --------------------------------------------------------

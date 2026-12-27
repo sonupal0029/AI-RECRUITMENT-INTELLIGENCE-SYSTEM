@@ -35,11 +35,13 @@ def safe_cell(value: Any) -> Any:
 
 def limitations(embedder: str | None) -> list[str]:
     items = [
-        "Scores are decision support for human recruiters. They are not hiring decisions and no candidate has been rejected.",
+        "Scores are decision support for human recruiters. They are not hiring "
+        "decisions and no candidate has been rejected.",
         "Resume parsing is automatic and can miss or misread information, especially in unusual layouts or poor scans.",
         "Information missing from a resume is excluded from the score, not counted against the candidate. "
         "Check 'Confidence' and 'Unknown' before comparing scores: a high score on little data is less reliable.",
-        "Experience is calculated from dated employment entries; self-stated experience is used only when no dates are found.",
+        "Experience is calculated from dated employment entries; self-stated "
+        "experience is used only when no dates are found.",
         "Protected characteristics (e.g. age, gender, ethnicity, religion, disability) are not used. Names, contact "
         "details and institution names are excluded from similarity scoring.",
     ]

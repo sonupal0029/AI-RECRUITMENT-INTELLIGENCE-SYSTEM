@@ -1,4 +1,5 @@
 import os
+from collections.abc import Generator
 
 # Must be set before app modules import settings.
 os.environ["ENVIRONMENT"] = "test"
@@ -8,11 +9,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings, get_settings
+from sqlalchemy.orm import Session, sessionmaker
 from app.main import create_app
 
 
 @pytest.fixture(autouse=True)
-def _clear_settings_cache():
+def _clear_settings_cache() -> Generator[None, None, None]:
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -29,7 +31,7 @@ def client(settings: Settings) -> TestClient:
 
 
 @pytest.fixture
-def scope():
+def scope() -> Generator[sessionmaker[Session], None, None]:
     """Session factory restricted to the isolated recruitment_test database."""
     import os
 
@@ -60,7 +62,7 @@ def scope():
     engine, session_factory = build_session_factory(database_url)
     Base.metadata.create_all(bind=engine)
 
-    def cleanup_test_data():
+    def cleanup_test_data() -> None:
         with session_factory() as session:
             session.execute(delete(MatchRecord))
             session.execute(delete(CandidateRecord))

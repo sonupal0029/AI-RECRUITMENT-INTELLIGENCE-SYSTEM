@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.errors import ConflictError
 from app.db.models import JobRecord, JobVersionRecord
@@ -13,15 +13,15 @@ from app.schemas.job import Job, JobStatus
 
 
 class SQLAlchemyJobRepository:
-    def __init__(self, session_factory: sessionmaker):
+    def __init__(self, session_factory: sessionmaker[Session]):
         self._sessions = session_factory
 
     @staticmethod
-    def _payload(job: Job) -> dict:
+    def _payload(job: Job) -> dict[str, object]:
         return job.model_dump(mode="json")
 
     @staticmethod
-    def _job(payload: dict) -> Job:
+    def _job(payload: dict[str, object]) -> Job:
         return Job.model_validate(payload)
 
     @staticmethod

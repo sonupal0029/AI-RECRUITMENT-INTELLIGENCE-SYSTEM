@@ -31,3 +31,23 @@ temp_resumes/
 Thumbs.db
 .idea/
 .vscode/
+
+# Historical packages and local recovery backups
+archives/
+
+# Local backups and sensitive generated exports
+backups/
+backend/backups/
+*.dump
+*.tar.gz
+*.bak
+*.backup
+data/reports/*.csv
+
+# Local frontend artifacts
+frontend/tsc
+
+# Phase-local backup artifacts
+backend/app/core/security.py.phase13b-backup
+backend/app/db/models.py.pre-reports-backup
+frontend/recruitment-ai-frontend@0.1.0

@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+from typing import Any
 
-def job_payload() -> dict:
+from fastapi.testclient import TestClient
+
+from app.core.config import Settings
+from app.main import create_app
+
+
+def job_payload() -> dict[str, Any]:
     return {
         "title": "Senior Data Engineer",
         "description": "Build reliable data pipelines.",
@@ -19,11 +26,11 @@ def job_payload() -> dict:
     }
 
 
-def test_create_job(client):
+def test_create_job(client: TestClient) -> None:
     response = client.post("/api/v1/jobs", json=job_payload())
 
     assert response.status_code == 201
-    body = response.json()
+    body: dict[str, Any] = response.json()
 
     assert body["title"] == "Senior Data Engineer"
     assert body["status"] == "active"
@@ -32,7 +39,7 @@ def test_create_job(client):
     assert body["mandatory_skills"] == ["python", "sql"]
 
 
-def test_list_jobs(client):
+def test_list_jobs(client: TestClient) -> None:
     client.post("/api/v1/jobs", json=job_payload())
     client.post(
         "/api/v1/jobs",
@@ -42,12 +49,12 @@ def test_list_jobs(client):
     response = client.get("/api/v1/jobs")
 
     assert response.status_code == 200
-    body = response.json()
+    body: dict[str, Any] = response.json()
     assert body["total"] == 2
     assert len(body["items"]) == 2
 
 
-def test_list_jobs_filter_by_text(client):
+def test_list_jobs_filter_by_text(client: TestClient) -> None:
     client.post("/api/v1/jobs", json=job_payload())
     client.post(
         "/api/v1/jobs",
@@ -61,8 +68,11 @@ def test_list_jobs_filter_by_text(client):
     assert response.json()["items"][0]["title"] == "Data Analyst"
 
 
-def test_get_job(client):
-    created = client.post("/api/v1/jobs", json=job_payload()).json()
+def test_get_job(client: TestClient) -> None:
+    created: dict[str, Any] = client.post(
+        "/api/v1/jobs",
+        json=job_payload(),
+    ).json()
 
     response = client.get(f"/api/v1/jobs/{created['id']}")
 
@@ -70,15 +80,18 @@ def test_get_job(client):
     assert response.json()["id"] == created["id"]
 
 
-def test_get_missing_job(client):
+def test_get_missing_job(client: TestClient) -> None:
     response = client.get("/api/v1/jobs/missing-job")
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "not_found"
 
 
-def test_update_job_and_history(client):
-    created = client.post("/api/v1/jobs", json=job_payload()).json()
+def test_update_job_and_history(client: TestClient) -> None:
+    created: dict[str, Any] = client.post(
+        "/api/v1/jobs",
+        json=job_payload(),
+    ).json()
 
     response = client.patch(
         f"/api/v1/jobs/{created['id']}",
@@ -96,9 +109,12 @@ def test_update_job_and_history(client):
     assert history.json()[0]["version"] == 1
 
 
-def test_archive_and_unarchive_job(client):
-    created = client.post("/api/v1/jobs", json=job_payload()).json()
-    job_id = created["id"]
+def test_archive_and_unarchive_job(client: TestClient) -> None:
+    created: dict[str, Any] = client.post(
+        "/api/v1/jobs",
+        json=job_payload(),
+    ).json()
+    job_id: str = created["id"]
 
     archived = client.post(f"/api/v1/jobs/{job_id}/archive")
 
@@ -111,9 +127,12 @@ def test_archive_and_unarchive_job(client):
     assert unarchived.json()["status"] == "active"
 
 
-def test_delete_job(client):
-    created = client.post("/api/v1/jobs", json=job_payload()).json()
-    job_id = created["id"]
+def test_delete_job(client: TestClient) -> None:
+    created: dict[str, Any] = client.post(
+        "/api/v1/jobs",
+        json=job_payload(),
+    ).json()
+    job_id: str = created["id"]
 
     response = client.delete(f"/api/v1/jobs/{job_id}")
 
@@ -123,7 +142,7 @@ def test_delete_job(client):
     assert get_response.status_code == 404
 
 
-def test_invalid_job_payload(client):
+def test_invalid_job_payload(client: TestClient) -> None:
     response = client.post(
         "/api/v1/jobs",
         json={"title": "ab"},
@@ -133,12 +152,33 @@ def test_invalid_job_payload(client):
     assert response.json()["error"]["code"] == "validation_failed"
 
 
-def test_openapi_contains_jobs(client):
+def test_openapi_contains_jobs() -> None:
+    settings = Settings(_env_file=None, environment="test", api_docs_enabled=True)
+    client = TestClient(create_app(settings), raise_server_exceptions=False)
     response = client.get("/api/v1/openapi.json")
 
     assert response.status_code == 200
-    paths = response.json()["paths"]
+    paths: dict[str, Any] = response.json()["paths"]
 
     assert "/api/v1/jobs" in paths
     assert "/api/v1/jobs/{job_id}" in paths
     assert "/api/v1/jobs/{job_id}/history" in paths
+    assert "/api/v1/jobs/analyze" in paths
+
+def test_analyze_job_description(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/jobs/analyze",
+        json={
+            "description": (
+                "Requirements:\\n"
+                "- Must have Python and SQL skills.\\n"
+                "- Required: 3 years of experience."
+            )
+        },
+    )
+
+    assert response.status_code == 200
+    body: dict[str, Any] = response.json()
+    assert "python" in body["mandatory_skills"]
+    assert "sql" in body["mandatory_skills"]
+    assert body["min_experience_years"] == 3.0
