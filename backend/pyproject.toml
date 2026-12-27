@@ -18,6 +18,8 @@ ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S105", "S106", "S603", "E501"]
+"app/api/v1/auth.py" = ["B008", "S105"]  # FastAPI dependency injection; bearer token type
+"app/api/v1/resumes.py" = ["B008"]  # FastAPI File dependency
 "app/nlp/education.py" = ["E501"]  # long regex alternations
 "app/nlp/entities.py" = ["E501"]
 
